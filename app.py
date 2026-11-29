@@ -210,7 +210,15 @@ with tab_live:
             if ended and len(same_day) and abs(last / same_day.iloc[-1] - 1) > 0.005:
                 col.warning(f"Last 5-minute price differs from the official close ({same_day.iloc[-1]:.2f}) by "
                             f"{last / same_day.iloc[-1] - 1:+.1%}. The intraday feed may be incomplete.")
-        st.line_chart(data / data.iloc[0] * 100)
+        import altair as alt
+
+        rebased = (data / data.iloc[0] * 100).rename_axis("Time").reset_index()
+        rebased = rebased.melt(id_vars="Time", var_name="Ticker", value_name="Rebased")
+        # intraday moves are small, so the y-axis must not start at zero or the lines look flat
+        chart = alt.Chart(rebased).mark_line().encode(
+            x=alt.X("Time:T", title=None), y=alt.Y("Rebased:Q", scale=alt.Scale(zero=False), title="Rebased to 100"),
+            color="Ticker:N")
+        st.altair_chart(chart, use_container_width=True)
         st.caption(f"Latest session in 5-minute steps, rebased to 100 at the first bar. Last bar: "
                    f"{data.index[-1]:%Y-%m-%d %H:%M} UTC. Refreshes every minute. {DELAY_NOTE}")
 
