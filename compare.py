@@ -111,6 +111,85 @@ def pair_metrics(stock, etf):
     }
 
 
+def trailing_excess(stock, etf, days):
+    """Stock return minus ETF return over the last `days` common trading days."""
+    both = pd.concat([stock, etf], axis=1).dropna()
+    if len(both) <= days:
+        return np.nan
+    window = both.iloc[-days - 1:]
+    total = window.iloc[-1] / window.iloc[0] - 1
+    return total.iloc[0] - total.iloc[1]
+
+
+def off_high(prices, days):
+    """How far the latest price is below its highest close of the last `days` trading days (NaN if less history)."""
+    s = prices.dropna()
+    if len(s) < days:
+        return np.nan
+    s = s.iloc[-days:]
+    return s.iloc[-1] / s.max() - 1
+
+
+def latest_move(stock, etf):
+    """Change between the last two sessions both traded, NaN if the stock skipped a session the ETF traded."""
+    own, sessions = stock.dropna(), etf.dropna()
+    # the ETF's last two dates are the market's last two sessions; the stock must have traded on both
+    if len(own) < 2 or len(sessions) < 2 or list(own.index[-2:]) != list(sessions.index[-2:]):
+        return np.nan
+    return own.iloc[-1] / own.iloc[-2] - 1
+
+
+LIMITS = {"lag_20d": -0.10, "off_high_3m": -0.20, "day_move": 0.05}
+
+
+def alerts(row, limits=LIMITS):
+    """Plain-English warnings for one watchlist row. Missing values (NaN) never trigger an alert."""
+    out = []
+    if row["excess_20d"] <= limits["lag_20d"]:
+        out.append(f"behind its ETF by {-row['excess_20d']:.0%} over 20 days")
+    if row["off_high_3m"] <= limits["off_high_3m"]:
+        out.append(f"{-row['off_high_3m']:.0%} below its 3-month high")
+    if abs(row["day_change"]) >= limits["day_move"]:
+        out.append(f"moved {row['day_change']:+.1%} in the latest session")
+    if row["data_issues"]:
+        out.append(f"data issue in {row['data_issues']}, check before use")
+    return out
+
+
+def watchlist(prices, pairs, limits=LIMITS):
+    """One row per stock: latest move, excess return over 3 horizons, 1-year beta and alerts."""
+    issues = check_prices(prices)
+    rows = []
+    for _, p in pairs.iterrows():
+        stock, etf = prices[p["stock"]], prices[p["etf"]]
+        last = stock.dropna()
+        if last.empty:
+            continue
+        recent = pd.concat([stock, etf], axis=1).dropna()
+        beta = np.nan
+        if len(recent) > 252:  # only label it "1y" with a full year of common prices
+            recent = recent.iloc[-253:]
+            beta = pair_metrics(recent.iloc[:, 0], recent.iloc[:, 1])["beta"]
+        # the ETF's data problems affect the comparison too
+        flagged = sorted({t for t, _, _ in issues if t in (p["stock"], p["etf"])})
+        row = {
+            "stock": p["stock"],
+            "etf": p["etf"],
+            "last_date": last.index[-1].date(),
+            "last_price": last.iloc[-1],
+            "day_change": latest_move(stock, etf),
+            "excess_20d": trailing_excess(stock, etf, 20),
+            "excess_3m": trailing_excess(stock, etf, 63),
+            "excess_1y": trailing_excess(stock, etf, 252),
+            "beta_1y": beta,
+            "off_high_3m": off_high(stock, 63),
+            "data_issues": " and ".join(flagged),
+        }
+        row["alerts"] = "; ".join(alerts(row, limits))
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def plot_pair(stock, etf, title, path):
     import matplotlib
 

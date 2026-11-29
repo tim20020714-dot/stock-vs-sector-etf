@@ -1,6 +1,14 @@
 stock,etf,name
-XOM,XLE,ExxonMobil vs US Energy
-JPM,XLF,JPMorgan vs US Financials
+AAPL,XLK,Apple vs US Technology
 NVDA,XLK,NVIDIA vs US Technology
+MSFT,XLK,Microsoft vs US Technology
+JPM,XLF,JPMorgan vs US Financials
+BAC,XLF,Bank of America vs US Financials
+XOM,XLE,ExxonMobil vs US Energy
+CVX,XLE,Chevron vs US Energy
+UNH,XLV,UnitedHealth vs US Health Care
 0700.HK,3067.HK,Tencent vs Hang Seng TECH
+9988.HK,3067.HK,Alibaba vs Hang Seng TECH
 3690.HK,3067.HK,Meituan vs Hang Seng TECH
+1299.HK,2800.HK,AIA vs Hang Seng Index
+0939.HK,2800.HK,CCB vs Hang Seng Index

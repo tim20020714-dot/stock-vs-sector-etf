@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from compare import check_prices, load_saved_prices, max_drawdown, pair_metrics
+from compare import (alerts, check_prices, latest_move, load_saved_prices, max_drawdown, off_high, pair_metrics,
+                     trailing_excess, watchlist)
 
 DATES = pd.bdate_range("2025-01-01", periods=100)
 
@@ -106,3 +107,68 @@ def test_saved_prices_are_sorted_and_duplicates_rejected(tmp_path):
     p.write_text("Date,X\n2025-01-02,1\n2025-01-02,2\n")
     with pytest.raises(ValueError):
         load_saved_prices(p)
+
+
+def test_trailing_excess_uses_last_n_common_days():
+    stock = pd.Series(np.linspace(100, 199, 100), index=DATES)
+    etf = pd.Series(100.0, index=DATES)
+    expected = stock.iloc[-1] / stock.iloc[-21] - 1
+    assert trailing_excess(stock, etf, 20) == pytest.approx(expected)
+    assert np.isnan(trailing_excess(stock, etf, 100))  # not enough history
+
+
+def test_off_high():
+    prices = pd.Series([100.0, 150.0, 120.0], index=DATES[:3])
+    assert off_high(prices, 3) == pytest.approx(-0.2)
+    assert off_high(prices, 1) == pytest.approx(0.0)
+    assert np.isnan(off_high(prices, 63))  # not enough history for a "3-month" high
+
+
+def test_alerts_fire_only_past_the_limits():
+    calm = {"excess_20d": -0.05, "off_high_3m": -0.10, "day_change": 0.02, "data_issues": ""}
+    assert alerts(calm) == []
+    unknown = {"excess_20d": np.nan, "off_high_3m": np.nan, "day_change": np.nan, "data_issues": ""}
+    assert alerts(unknown) == []
+    bad = {"excess_20d": -0.15, "off_high_3m": -0.25, "day_change": -0.06, "data_issues": "XLK"}
+    assert len(alerts(bad)) == 4
+    assert alerts(bad, {"lag_20d": -0.20, "off_high_3m": -0.30, "day_move": 0.10}) == ["data issue in XLK, check before use"]
+
+
+def test_watchlist_builds_one_row_per_pair():
+    up = series(np.full(len(DATES), 0.002))
+    flat = series(np.zeros(len(DATES)) + 1e-9)
+    prices = pd.DataFrame({"AAA": up, "BBB": up, "ETF": flat})
+    pairs = pd.DataFrame({"stock": ["AAA", "BBB"], "etf": ["ETF", "ETF"]})
+    table = watchlist(prices, pairs)
+    assert list(table["stock"]) == ["AAA", "BBB"]
+    assert table["excess_20d"].iloc[0] > 0
+    assert table["alerts"].iloc[0] == ""
+
+
+def test_latest_move_needs_back_to_back_sessions():
+    etf = series(np.full(len(DATES), 0.001))
+    stock = etf * 2
+    assert latest_move(stock, etf) == pytest.approx(0.001)
+    gap = stock.copy()
+    gap.iloc[-2] = np.nan  # stock skipped a session the ETF traded
+    assert np.isnan(latest_move(gap, etf))
+
+
+def test_watchlist_handles_short_history_and_etf_issues():
+    etf = series(np.full(len(DATES), 0.001))
+    etf.iloc[50] = np.nan  # a gap in the ETF only
+    new = pd.Series(np.nan, index=DATES)
+    new.iloc[-1] = 50.0  # newly listed: one price
+    old = series(np.full(len(DATES), 0.002))
+    prices = pd.DataFrame({"NEW": new, "OLD": old, "ETF": etf, "PEER": old})
+    pairs = pd.DataFrame({"stock": ["NEW", "OLD"], "etf": ["ETF", "ETF"]})
+    table = watchlist(prices, pairs).set_index("stock")
+    assert np.isnan(table.loc["NEW", "day_change"]) and np.isnan(table.loc["NEW", "beta_1y"])
+    assert np.isnan(table.loc["OLD", "beta_1y"])  # 100 days is not a full year
+    assert "data issue in ETF" in table.loc["OLD", "alerts"]
+
+
+def test_watchlist_skips_stocks_with_no_data():
+    etf = series(np.full(len(DATES), 0.001))
+    prices = pd.DataFrame({"GONE": pd.Series(np.nan, index=DATES), "ETF": etf})
+    assert watchlist(prices, pd.DataFrame({"stock": ["GONE"], "etf": ["ETF"]})).empty

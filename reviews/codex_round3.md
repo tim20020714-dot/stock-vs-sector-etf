@@ -1,0 +1,21 @@
+# Codex review, round 3 (raw output)
+
+Model: gpt-6.1-terra, read-only sandbox, 2026-11-28. Scope: the uncommitted watchlist, alerts and intraday changes. Unedited except for this header. Line numbers refer to the code before the fixes.
+
+1. **High — [compare.py:164](compare.py:164): A ticker with one price crashes the whole app.** `get_prices` accepts a ticker with any non-null value, but `last.iloc[-2]` raises `IndexError` when it has only one observation. An all-null stock also breaks `last.index[-1]` if `watchlist` is called independently. Return unavailable values for short histories and flag the row; test zero- and one-observation stocks.
+
+2. **High — [app.py:177](app.py:177): Missing intraday data can crash the Intraday tab.** The initial check only requires one ticker to have data. If the other is entirely missing, or the two have no overlapping bars, `dropna()` leaves an empty frame and `data.index[-1]` fails. A missing ticker column can also raise `KeyError`. Validate both columns and the aligned frame before indexing, and show a per-pair error. Test missing columns and non-overlapping series.
+
+3. **High — [app.py:23](app.py:23): One bad ticker can disable every pair and every tab.** The batch is accepted only if *all* tickers have data. If one new ticker fails, the app falls back for the entire batch; if that ticker is absent from the sample, `get_prices` returns `None` and `st.stop()` ends the script. The later missing-ticker message is therefore unreachable for this common failure. Preserve successful downloads, identify and skip failed pairs, and let the remaining tabs operate. Test a batch with one invalid ticker.
+
+4. **High — [compare.py:170](compare.py:170): ETF data problems are omitted from watchlist alerts.** Excess returns and beta depend on both series, but `data_issues` counts only stock issues. An invalid, stale, or missing ETF price can therefore produce misleading comparisons without an alert. Include issues for both tickers and identify which ticker has the problem; test a clean stock paired with a faulty ETF.
+
+5. **Medium — [compare.py:154](compare.py:154): Short histories are presented as full-period metrics.** Beta is calculated with as few as three common prices but displayed as “Beta 1y”; `off_high` similarly uses whatever history exists and labels it “3m.” A newly listed stock can consequently receive a three-month-high alert based on only a few days. Require the stated history or display the actual observation window and suppress the full-period label and alert. Add short-history tests.
+
+6. **Medium — [compare.py:164](compare.py:164): “Last trading day” can mean an intraday or multi-day move.** Yahoo’s latest daily bar can be today’s still-forming bar, while dropping missing prices can make the previous observation several sessions old. Both are labeled as a last-day move and can trigger an alert. Distinguish an in-progress session from a completed close, and verify that the prior observation is the preceding market session before labeling or alerting it as a one-day move. Test both cases.
+
+7. **Medium — [app.py:188](app.py:188): The intraday-versus-daily check can report normal price movement as an incomplete feed.** During a session, the daily bar can be a current snapshot cached for 15 minutes while intraday refreshes each minute. A move exceeding 0.5% since that snapshot triggers the warning even though neither feed is incomplete. Run the comparison only against a confirmed completed daily close, after the session ends, and account for source timestamps. Test an open session with a stale daily snapshot.
+
+8. **Medium — [app.py:184](app.py:184): “Previous close” uses adjusted daily prices.** `get_prices` downloads adjusted closes, so around a dividend or split the historical close may differ from the actual prior quoted close. Comparing the latest intraday price to it can misstate the displayed price move. Fetch unadjusted daily closes for this metric, or explicitly label and calculate an adjusted total-return comparison. Test an ex-dividend or split date.
+
+The added tests cover ordinary calculations, but do not exercise these short-history, partial-download, or intraday cases. No files were modified.
