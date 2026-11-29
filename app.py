@@ -120,17 +120,40 @@ with tab_watch:
                    f"(for example, beta needs a full year). Prices refresh every 15 minutes. {DELAY_NOTE}")
 
 pair_names = [f"{s} vs {e}" for s, e in pairs.values]
+CUSTOM = "Custom: type any two tickers"
+
+
+def pick_pair(key):
+    """A pair from the watchlist, or any two tickers typed in. Returns (stock, etf) or None if not usable."""
+    choice = st.selectbox("Pair", pair_names + [CUSTOM], key=key)
+    if choice != CUSTOM:
+        return tuple(choice.split(" vs "))
+    c1, c2 = st.columns(2)
+    stock = c1.text_input("Stock ticker", "0700.HK", key=key + "_stock").strip().upper()
+    etf = c2.text_input("Sector ETF ticker", "3067.HK", key=key + "_etf").strip().upper()
+    st.caption("Hong Kong tickers end in .HK, for example 0700.HK. The stock and ETF must trade on the same exchange.")
+    if not stock or not etf or stock == etf:
+        st.info("Enter two different tickers.")
+        return None
+    if market(stock) != market(etf):
+        st.error(f"{stock} and {etf} trade on different exchanges. Pick an ETF from the same market.")
+        return None
+    return stock, etf
+
 
 # ---------- Pair detail: checks, metrics, chart, prices ----------
 with tab_pair:
-    choice = st.selectbox("Pair", pair_names, key="pair_choice")
-    stock, etf = choice.split(" vs ")
+    picked = pick_pair("pair_choice")
+    stock, etf = picked if picked else (None, None)
     start = st.date_input("Start date", date(2024, 1, 1), min_value=date(2010, 1, 1), max_value=date.today())
-    with st.spinner("Loading prices..."):
-        pp, psource = get_prices((stock, etf), start)
-    if pp is None:
-        st.error(f"No price data found for {stock} or {etf}.")
-    else:
+    pp = None
+    if picked:
+        with st.spinner("Loading prices..."):
+            pp, psource = get_prices((stock, etf), start)
+        if pp is None or pp.isna().all().any():
+            st.error(f"No price data found for {stock} or {etf}. Check the tickers on Yahoo Finance.")
+            pp = None
+    if pp is not None:
         issues = check_prices(pp)
         st.subheader("1. Data checks")
         if issues:
@@ -182,14 +205,14 @@ with tab_pair:
 
 # ---------- Intraday: latest session in 5-minute steps, refreshed every minute ----------
 with tab_live:
-    live_choice = st.selectbox("Pair", pair_names, key="live_choice")
-    lstock, letf = live_choice.split(" vs ")
+    live_picked = pick_pair("live_choice")
+    lstock, letf = live_picked if live_picked else (None, None)
 
     @st.fragment(run_every="60s")
     def intraday():
         data = get_intraday((lstock, letf))
         if data is None or not {lstock, letf} <= set(data.columns):
-            st.info("No intraday data right now. Markets may be closed.")
+            st.info(f"No intraday data for {lstock} and {letf} right now. Markets may be closed, or a ticker may be wrong.")
             return
         data = data[[lstock, letf]].ffill().dropna()
         if data.empty:
@@ -223,7 +246,8 @@ with tab_live:
         st.caption(f"Latest session in 5-minute steps, rebased to 100 at the first bar. Last bar: "
                    f"{last_bar:%Y-%m-%d %H:%M} UTC. Refreshes every minute. {DELAY_NOTE}")
 
-    intraday()
+    if live_picked:
+        intraday()
 
 st.caption("Source code, tests and review log: [github.com/tim20020714-dot/stock-vs-sector-etf]"
            "(https://github.com/tim20020714-dot/stock-vs-sector-etf)")

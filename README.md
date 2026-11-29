@@ -17,8 +17,8 @@ The web app has three tabs:
    - a data problem in the stock or its ETF
 
    The limits can be changed in the sidebar.
-2. **Pair detail.** Data checks, return, volatility, beta, correlation and maximum drawdown for one pair, a rebased chart, and the actual closing prices to view or download.
-3. **Intraday.** The latest session in 5-minute steps, refreshed every minute, with the change against the previous close. **This is free Yahoo data, usually delayed about 15 minutes, not a real-time feed.** If the last 5-minute price differs from the official close after the session ends, the app says so.
+2. **Pair detail.** Pick a pair from the watchlist or type any two tickers. Data checks, return, volatility, beta, correlation and maximum drawdown for one pair, a rebased chart, and the actual closing prices to view or download.
+3. **Intraday.** For a watchlist pair or any two tickers, the latest session in 5-minute steps, refreshed every minute, with the change against the previous close. **This is free Yahoo data, usually delayed about 15 minutes, not a real-time feed.** If the last 5-minute price differs from the official close after the session ends, the app says so.
 
 **Data checks run first** everywhere. They flag missing prices (holidays are not counted), data that starts late or ends early, prices that stay the same for 5+ days, moves larger than 20%, and zero or invalid prices.
 
