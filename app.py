@@ -56,7 +56,7 @@ if prices is None:
 issues = check_prices(prices)
 st.subheader("1. Data checks")
 if issues:
-    st.warning(f"{len(issues)} issue(s) to look at before trusting the numbers.")
+    st.warning(f"{len(issues)} {'issue' if len(issues) == 1 else 'issues'} to look at before trusting the numbers.")
     st.dataframe(pd.DataFrame(issues, columns=["Ticker", "Issue", "Detail"]), hide_index=True, width="stretch")
 else:
     st.success("No data issues found.")
@@ -70,17 +70,18 @@ except ValueError as e:
 
 st.subheader("2. Results")
 st.caption(f"{m['start']} to {m['end']}, {m['days']} common trading days. Source: {source}.")
-c = st.columns(5)
-c[0].metric(f"{stock} return", f"{m['stock_return']:+.1%}")
-c[1].metric(f"{etf} return", f"{m['etf_return']:+.1%}")
-c[2].metric("Excess return", f"{m['excess_return']:+.1%}")
-c[3].metric("Beta", f"{m['beta']:.2f}")
-c[4].metric("Correlation", f"{m['correlation']:.2f}")
-c = st.columns(5)
-c[0].metric(f"{stock} volatility", f"{m['stock_vol']:.1%}")
-c[1].metric(f"{etf} volatility", f"{m['etf_vol']:.1%}")
-c[2].metric(f"{stock} max drawdown", f"{m['stock_max_drawdown']:.1%}")
-c[3].metric(f"{etf} max drawdown", f"{m['etf_max_drawdown']:.1%}")
+# three per row so long numbers like +213.4% are not cut off
+rows = [
+    [(f"{stock} return", f"{m['stock_return']:+.1%}"), (f"{etf} return", f"{m['etf_return']:+.1%}"),
+     ("Excess return", f"{m['excess_return']:+.1%}")],
+    [(f"{stock} volatility", f"{m['stock_vol']:.1%}"), (f"{etf} volatility", f"{m['etf_vol']:.1%}"),
+     ("Beta", f"{m['beta']:.2f}")],
+    [(f"{stock} max drawdown", f"{m['stock_max_drawdown']:.1%}"), (f"{etf} max drawdown", f"{m['etf_max_drawdown']:.1%}"),
+     ("Correlation", f"{m['correlation']:.2f}")],
+]
+for row in rows:
+    for col, (label, value) in zip(st.columns(3), row):
+        col.metric(label, value)
 
 st.subheader("3. Price chart (rebased to 100)")
 both = prices[[stock, etf]].dropna()
