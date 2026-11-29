@@ -67,54 +67,57 @@ tab_watch, tab_pair, tab_live = st.tabs(["Watchlist", "Pair detail", "Intraday"]
 
 # ---------- Watchlist: one table, alerts first ----------
 with tab_watch:
-    st.caption("Edit the list below. Add a row for any US or Hong Kong stock, with an ETF from the same market.")
-    pairs = st.data_editor(load_pairs()[["stock", "etf"]], num_rows="dynamic", hide_index=True,
-                           column_config={"stock": "Stock", "etf": "Sector ETF"}, key="pairs")
-    pairs = pairs.dropna().apply(lambda c: c.str.strip().str.upper())
-    pairs = pairs[(pairs["stock"] != "") & (pairs["etf"] != "") & (pairs["stock"] != pairs["etf"])]
-    mixed = pairs[pairs["stock"].map(market) != pairs["etf"].map(market)]
-    if len(mixed):
-        st.warning("Skipped, stock and ETF trade on different exchanges: "
-                   + ", ".join(f"{s} / {e}" for s, e in mixed.values))
-        pairs = pairs.drop(mixed.index)
-    if pairs.empty:
-        st.info("Add at least one stock and ETF.")
-        st.stop()
-
-    tickers = tuple(dict.fromkeys(list(pairs["stock"]) + list(pairs["etf"])))
-    with st.spinner("Loading one year of prices..."):
-        prices, source = get_prices(tickers, date.today() - timedelta(days=400))
-    if prices is None:
-        st.error("No price data. Check the tickers on Yahoo Finance.")
-        st.stop()
-    missing = [t for t in tickers if prices[t].isna().all()]
-    if missing:
-        st.warning("No data for " + ", ".join(missing) + ". Those rows are skipped, check the tickers.")
-        pairs = pairs[~pairs["stock"].isin(missing) & ~pairs["etf"].isin(missing)]
+    results = st.container()  # filled after the editor below has been read, but shown above it
+    with st.expander("Edit watchlist (add or remove stocks)"):
+        st.caption("Add a row for any US or Hong Kong stock, with a sector ETF from the same market.")
+        pairs = st.data_editor(load_pairs()[["stock", "etf"]], num_rows="dynamic", hide_index=True,
+                               column_config={"stock": "Stock", "etf": "Sector ETF"}, key="pairs")
+    with results:
+        pairs = pairs.dropna().apply(lambda c: c.str.strip().str.upper())
+        pairs = pairs[(pairs["stock"] != "") & (pairs["etf"] != "") & (pairs["stock"] != pairs["etf"])]
+        mixed = pairs[pairs["stock"].map(market) != pairs["etf"].map(market)]
+        if len(mixed):
+            st.warning("Skipped, stock and ETF trade on different exchanges: "
+                       + ", ".join(f"{s} / {e}" for s, e in mixed.values))
+            pairs = pairs.drop(mixed.index)
         if pairs.empty:
+            st.info("Add at least one stock and ETF.")
             st.stop()
 
-    table = watchlist(prices, pairs.reset_index(drop=True), limits)
-    flagged = table[table["alerts"] != ""]
-    st.subheader(f"{len(flagged)} of {len(table)} stocks need a look")
-    for _, r in flagged.iterrows():
-        st.markdown(f"- **{r['stock']}** (vs {r['etf']}): {r['alerts']}")
+        tickers = tuple(dict.fromkeys(list(pairs["stock"]) + list(pairs["etf"])))
+        with st.spinner("Loading one year of prices..."):
+            prices, source = get_prices(tickers, date.today() - timedelta(days=400))
+        if prices is None:
+            st.error("No price data. Check the tickers on Yahoo Finance.")
+            st.stop()
+        missing = [t for t in tickers if prices[t].isna().all()]
+        if missing:
+            st.warning("No data for " + ", ".join(missing) + ". Those rows are skipped, check the tickers.")
+            pairs = pairs[~pairs["stock"].isin(missing) & ~pairs["etf"].isin(missing)]
+            if pairs.empty:
+                st.stop()
 
-    shown = pd.DataFrame({
-        "Stock": table["stock"], "ETF": table["etf"], "Last date": table["last_date"],
-        "Last price": table["last_price"], "Latest session %": table["day_change"].map(pct),
-        "Excess 20d %": table["excess_20d"].map(pct), "Excess 3m %": table["excess_3m"].map(pct),
-        "Excess 1y %": table["excess_1y"].map(pct), "Beta 1y": table["beta_1y"],
-        "Off 3m high %": table["off_high_3m"].map(pct), "Alerts": table["alerts"],
-    })
-    styled = shown.style.apply(
-        lambda r: ["background-color: rgba(255, 75, 75, 0.15)" if r["Alerts"] else "" for _ in r], axis=1
-    ).format({"Last price": "{:.2f}", "Latest session %": "{:+.1f}", "Excess 20d %": "{:+.1f}", "Excess 3m %": "{:+.1f}",
-              "Excess 1y %": "{:+.1f}", "Beta 1y": "{:.2f}", "Off 3m high %": "{:.1f}"}, na_rep="-")
-    st.dataframe(styled, hide_index=True, width="stretch")
-    st.caption(f"Source: {source}. Excess = stock return minus ETF return over the same days. "
-               "During market hours the latest session is still in progress. A dash means not enough history "
-               f"(for example, beta needs a full year). Prices refresh every 15 minutes. {DELAY_NOTE}")
+        table = watchlist(prices, pairs.reset_index(drop=True), limits)
+        flagged = table[table["alerts"] != ""]
+        st.subheader(f"{len(flagged)} of {len(table)} stocks need a look")
+        for _, r in flagged.iterrows():
+            st.markdown(f"- **{r['stock']}** (vs {r['etf']}): {r['alerts']}")
+
+        shown = pd.DataFrame({
+            "Stock": table["stock"], "ETF": table["etf"], "Last date": table["last_date"],
+            "Last price": table["last_price"], "Latest session %": table["day_change"].map(pct),
+            "Excess 20d %": table["excess_20d"].map(pct), "Excess 3m %": table["excess_3m"].map(pct),
+            "Excess 1y %": table["excess_1y"].map(pct), "Beta 1y": table["beta_1y"],
+            "Off 3m high %": table["off_high_3m"].map(pct), "Alerts": table["alerts"],
+        })
+        styled = shown.style.apply(
+            lambda r: ["background-color: rgba(255, 75, 75, 0.15)" if r["Alerts"] else "" for _ in r], axis=1
+        ).format({"Last price": "{:.2f}", "Latest session %": "{:+.1f}", "Excess 20d %": "{:+.1f}", "Excess 3m %": "{:+.1f}",
+                  "Excess 1y %": "{:+.1f}", "Beta 1y": "{:.2f}", "Off 3m high %": "{:.1f}"}, na_rep="-")
+        st.dataframe(styled, hide_index=True, width="stretch", height=35 * (len(shown) + 1) + 3)
+        st.caption(f"Source: {source}. Excess = stock return minus ETF return over the same days. "
+                   "During market hours the latest session is still in progress. A dash means not enough history "
+                   f"(for example, beta needs a full year). Prices refresh every 15 minutes. {DELAY_NOTE}")
 
 pair_names = [f"{s} vs {e}" for s, e in pairs.values]
 
