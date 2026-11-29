@@ -86,6 +86,15 @@ for row in rows:
 st.subheader("3. Price chart (rebased to 100)")
 both = prices[[stock, etf]].dropna()
 st.line_chart(both / both.iloc[0] * 100)
+st.caption("Each line starts at 100 on the first common date, so the chart compares growth, not price levels.")
+
+if st.toggle("Show actual prices"):
+    table = prices[[stock, etf]].dropna(how="all").sort_index(ascending=False)
+    table.index = table.index.date
+    st.caption(f"Daily closing prices from {source}. Newest first. Blank means no trade that day.")
+    st.dataframe(table.round(2), width="stretch", height=300)
+    st.download_button("Download prices (CSV)", table.to_csv(index_label="Date"),
+                       file_name=f"{stock}_{etf}_prices.csv", mime="text/csv")
 
 with st.expander("How to read this"):
     st.markdown(
