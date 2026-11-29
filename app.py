@@ -219,8 +219,9 @@ with tab_live:
             x=alt.X("Time:T", title=None), y=alt.Y("Rebased:Q", scale=alt.Scale(zero=False), title="Rebased to 100"),
             color="Ticker:N")
         st.altair_chart(chart, use_container_width=True)
+        last_bar = data.index[-1].tz_convert("UTC") if data.index[-1].tzinfo else data.index[-1]
         st.caption(f"Latest session in 5-minute steps, rebased to 100 at the first bar. Last bar: "
-                   f"{data.index[-1]:%Y-%m-%d %H:%M} UTC. Refreshes every minute. {DELAY_NOTE}")
+                   f"{last_bar:%Y-%m-%d %H:%M} UTC. Refreshes every minute. {DELAY_NOTE}")
 
     intraday()
 
